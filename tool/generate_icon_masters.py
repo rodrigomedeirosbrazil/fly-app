@@ -29,7 +29,7 @@ ANDROID_FRACTION = 0.59  # inside the 66/108 adaptive safe zone (0.611)
 
 
 def render_mark(px: int) -> Image.Image:
-    """The mark, white on transparent, at px by px."""
+    """The mark, in its gradient on transparent, at px by px."""
     if not pathlib.Path(CHROME).exists():
         sys.exit(f"Chrome not found at {CHROME}; it is the only rasteriser here")
     OUT.mkdir(parents=True, exist_ok=True)

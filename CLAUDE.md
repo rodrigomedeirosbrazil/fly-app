@@ -1167,10 +1167,16 @@ keeping the nonzero winding and the antialiasing intact. Deleting the plate
 and switching to `fill-rule="evenodd"` looks equivalent and silently drops
 shapes — it was tried.
 
-Because a single `fill` carries the colour, one file serves any tint:
-`AerovoltLogo` drives it from `colorScheme.onSurface`, and there is no
-light/dark pair to keep in sync. The `viewBox` is normalised to the ink, so a
-width means the width you see.
+The mark is painted in the brand gradient (`#019CE0` → `#8BD448`, the same
+as the aerovolt site in the medeirostec repo, which derives its SVGs from
+this trace too). The wordmark is `currentColor`, which `AerovoltLogo` sets
+from `colorScheme.onSurface` through an `SvgTheme` — **not** a `ColorFilter`,
+which would flatten the gradient to one colour. The `viewBox` is normalised
+to the ink, so a width means the width you see.
+
+The icons follow from the mark: `tool/generate_icon_masters.py`, then
+`dart run flutter_launcher_icons`. The web icons in `web/` are the iOS master
+resized (32, 192, 512); nothing scripts that step.
 
 The icon masters in `tool/icons/` come from `tool/generate_icon_masters.py`,
 which rasterises the mark with headless Chrome — there is no `cairosvg` or
