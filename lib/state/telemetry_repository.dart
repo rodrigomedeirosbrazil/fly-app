@@ -162,6 +162,13 @@ class TelemetryRepository extends ChangeNotifier {
     return '${i.appVersion} · $type';
   }
 
+  /// INFO was read and names a protocol version this app does not know. Flight
+  /// data still arrives through `$XCTOD`; the app says it is out of date.
+  bool get protocolUnsupported {
+    final i = _link.info;
+    return i != null && !kSupportedProtocolVersions.contains(i.protocolVersion);
+  }
+
   /// `INFO.appVersion` as reported — a release tag on CI builds, `dev` on a
   /// local one. Null on the `$XCTOD` path. [firmwareVersion] is the display
   /// line; this is what the firmware update check compares.

@@ -119,6 +119,25 @@ void main() {
     expect(find.text('CAN'), findsOneWidget); // motor temp source badge
   });
 
+  testWidgets('an unsupported protocol says to update, data still shows',
+      (tester) async {
+    await tester.pumpWidget(wrap(FlightScreen(
+      frame: frame(),
+      stale: false,
+      protocolUnsupported: true,
+    )));
+    expect(
+      find.text('Atualize o app: este controlador usa uma versão mais nova.'),
+      findsOneWidget,
+    );
+    expect(find.text('87'), findsOneWidget);
+  });
+
+  testWidgets('a supported protocol shows no update notice', (tester) async {
+    await tester.pumpWidget(wrap(FlightScreen(frame: frame(), stale: false)));
+    expect(find.textContaining('Atualize o app'), findsNothing);
+  });
+
   testWidgets('a missing motor temperature shows a dash, never a zero',
       (tester) async {
     await tester.pumpWidget(wrap(FlightScreen(
