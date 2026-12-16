@@ -98,18 +98,18 @@ GaugeRange? voltageRange(PowerConfig? config, {bool perCell = false}) {
   final lo = config.minVoltageMv / 1000;
   final hi = config.maxVoltageMv / 1000;
   if (lo <= 0 || hi <= lo) return null;
-  final divisor = perCell ? kSeriesCells : 1;
+  final divisor = perCell ? kV1SeriesCells : 1;
   return GaugeRange(lo / divisor, hi / divisor);
 }
 
 /// Per-cell voltage: the BMS minimum cell — a measurement — or the pack over
-/// [kSeriesCells], which is a mean and says so through [estimated].
+/// [kV1SeriesCells], which is a mean and says so through [estimated].
 ({double volts, bool estimated})? perCellVolts(TelemetryFrame f) {
   final min = f.cellMinMv;
   if (min != null) return (volts: min / 1000, estimated: false);
   final v = f.voltage;
   if (v == null) return null;
-  return (volts: v / kSeriesCells, estimated: true);
+  return (volts: v / kV1SeriesCells, estimated: true);
 }
 
 /// The two thermal levels, carried from frame to frame for the hysteresis.

@@ -121,7 +121,7 @@ class DetailsView extends StatelessWidget {
             cell == null
                 ? '–'
                 : cell.estimated
-                ? 'Calculado ÷${kSeriesCells}S'
+                ? 'Calculado ÷${kV1SeriesCells}S'
                 : 'BMS · menor célula',
           ),
           (

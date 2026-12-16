@@ -65,9 +65,9 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
 
     // Voltage controllers: per-cell format
     final minPerCell =
-        p != null ? (p.minVoltageMv / 1000) / kSeriesCells : 0.0;
+        p != null ? (p.minVoltageMv / 1000) / kV1SeriesCells : 0.0;
     final maxPerCell =
-        p != null ? (p.maxVoltageMv / 1000) / kSeriesCells : 0.0;
+        p != null ? (p.maxVoltageMv / 1000) / kV1SeriesCells : 0.0;
 
     _minVoltageCellController = TextEditingController(
       text: p != null ? minPerCell.toStringAsFixed(2) : '',
@@ -156,8 +156,8 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
       return SettingsError.invalidNumber;
     }
 
-    final minVoltageMv = (minPerCell * kSeriesCells * 1000).toInt();
-    final maxVoltageMv = (maxPerCell * kSeriesCells * 1000).toInt();
+    final minVoltageMv = (minPerCell * kV1SeriesCells * 1000).toInt();
+    final maxVoltageMv = (maxPerCell * kV1SeriesCells * 1000).toInt();
 
     final capacityMah = _getSelectedCapacityMah();
 
@@ -182,22 +182,22 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
 
   double _getMinVoltageMv() {
     final minPerCell = parseSetting(_minVoltageCellController.text) ?? 0;
-    return minPerCell * kSeriesCells * 1000;
+    return minPerCell * kV1SeriesCells * 1000;
   }
 
   double _getMaxVoltageMv() {
     final maxPerCell = parseSetting(_maxVoltageCellController.text) ?? 0;
-    return maxPerCell * kSeriesCells * 1000;
+    return maxPerCell * kV1SeriesCells * 1000;
   }
 
   double _getPackTotalMin() {
     final minPerCell = parseSetting(_minVoltageCellController.text) ?? 0;
-    return minPerCell * kSeriesCells;
+    return minPerCell * kV1SeriesCells;
   }
 
   double _getPackTotalMax() {
     final maxPerCell = parseSetting(_maxVoltageCellController.text) ?? 0;
-    return maxPerCell * kSeriesCells;
+    return maxPerCell * kV1SeriesCells;
   }
 
   double? _getComputedCalibrationRatio() {
@@ -241,6 +241,9 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
         maxVoltageMv: _getMaxVoltageMv().round(),
         powerControlEnabled: _powerControlEnabled,
         voltageDividerRatio: ratio,
+        protocolVersion: widget.config?.protocolVersion ?? 1,
+        seriesCells: widget.config?.seriesCells ?? kV1SeriesCells,
+        referenceCurrentA: widget.config?.referenceCurrentA ?? 0,
       );
 
   Future<void> _save(PowerConfig config, {String? pin}) async {
@@ -306,8 +309,8 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
       case SaveOk(:final power):
         _showSnackBar('Gravado');
         if (power != null) {
-          final minPerCell = (power.minVoltageMv / 1000) / kSeriesCells;
-          final maxPerCell = (power.maxVoltageMv / 1000) / kSeriesCells;
+          final minPerCell = (power.minVoltageMv / 1000) / kV1SeriesCells;
+          final maxPerCell = (power.maxVoltageMv / 1000) / kV1SeriesCells;
           _minVoltageCellController.text = minPerCell.toStringAsFixed(2);
           _maxVoltageCellController.text = maxPerCell.toStringAsFixed(2);
           _powerControlEnabled = power.powerControlEnabled;

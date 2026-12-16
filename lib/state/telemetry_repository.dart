@@ -361,7 +361,10 @@ class TelemetryRepository extends ChangeNotifier {
 
     final power = await _requestGroup(session, ConfigGroup.power);
     if (power is ControlOk) {
-      _powerConfig = PowerConfig.decode(power.payload);
+      _powerConfig = PowerConfig.decode(
+        power.payload,
+        version: _link.info?.protocolVersion ?? 1,
+      );
       notifyListeners();
     }
 
@@ -495,6 +498,7 @@ class TelemetryRepository extends ChangeNotifier {
               session,
               onGroupRead: _applyGroupRead,
               pinStore: _pinStore,
+              protocolVersion: _link.info?.protocolVersion ?? 1,
             );
             _clockSync ??= ClockSync(session, now: _now);
             // DFU transport is available when the characteristic exists

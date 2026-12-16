@@ -25,10 +25,8 @@ Uint8List thermalBytes({
 }
 
 void main() {
-  test('the series cell count matches the firmware', () {
-    // BATTERY_CELL_COUNT in the firmware. Shared here because both the flight
-    // panel and the settings screens convert pack voltage to per-cell with it.
-    expect(kSeriesCells, 14);
+  test('a v1 controller has 14 cells', () {
+    expect(kV1SeriesCells, 14);
   });
 
   test('the group id matches the firmware enum', () {
@@ -148,7 +146,7 @@ void main() {
         maxVoltageMv: 58800,
         powerControlEnabled: 1,
         dividerRatioX100: 1105,
-      ))!;
+      ), version: 1)!;
 
       expect(c.capacityMah, 20000);
       expect(c.minVoltageMv, 42000);
@@ -157,21 +155,81 @@ void main() {
       expect(c.voltageDividerRatio, closeTo(11.05, 1e-9));
     });
 
+    Uint8List v2Bytes({
+      int cap = 0,
+      int minCv = 0,
+      int maxCv = 0,
+      int ratioX100 = 0,
+      int refA = 0,
+      int cells = 0,
+      int length = 12,
+    }) {
+      final d = ByteData(12);
+      d.setUint16(0, cap, Endian.little);
+      d.setUint16(2, minCv, Endian.little);
+      d.setUint16(4, maxCv, Endian.little);
+      d.setUint8(6, 1);
+      d.setUint16(7, ratioX100, Endian.little);
+      d.setUint16(9, refA, Endian.little);
+      d.setUint8(11, cells);
+      return d.buffer.asUint8List().sublist(0, length);
+    }
+
+    test('v2 decodes 10 mV, reference current and cells', () {
+      final bytes = v2Bytes(
+          cap: 20000, minCv: 7560, maxCv: 9960, ratioX100: 3700, refA: 52, cells: 24);
+      final c = PowerConfig.decode(bytes, version: 2)!;
+      expect(c.minVoltageMv, 75600);
+      expect(c.maxVoltageMv, 99600);
+      expect(c.referenceCurrentA, 52);
+      expect(c.seriesCells, 24);
+      expect(c.protocolVersion, 2);
+      expect(c.encode(), bytes);
+    });
+
+    test('v2 shorter than 12 bytes is null', () {
+      expect(PowerConfig.decode(v2Bytes(length: 11), version: 2), isNull);
+      expect(PowerConfig.decode(powerBytes(), version: 2), isNull);
+    });
+
+    test('v2 rounds the pack voltage to the nearest 10 mV when encoding', () {
+      const c = PowerConfig(
+        capacityMah: 1,
+        minVoltageMv: 42699,
+        maxVoltageMv: 58805,
+        powerControlEnabled: true,
+        voltageDividerRatio: 1,
+        protocolVersion: 2,
+      );
+      final d = ByteData.sublistView(c.encode());
+      expect(d.getUint16(2, Endian.little), 4270);
+      expect(d.getUint16(4, Endian.little), 5881);
+    });
+
+    test('v1 decodes as 14 cells and encodes the same 9 bytes', () {
+      final bytes = powerBytes(
+          capacityMah: 20000, minVoltageMv: 44100, maxVoltageMv: 58800, dividerRatioX100: 2313);
+      final c = PowerConfig.decode(bytes, version: 1)!;
+      expect(c.seriesCells, 14);
+      expect(c.protocolVersion, 1);
+      expect(c.encode(), bytes);
+    });
+
     test('the enable flag is any non-zero, not just 1', () {
-      expect(PowerConfig.decode(powerBytes(powerControlEnabled: 0))!
+      expect(PowerConfig.decode(powerBytes(powerControlEnabled: 0), version: 1)!
           .powerControlEnabled, isFalse);
-      expect(PowerConfig.decode(powerBytes(powerControlEnabled: 2))!
+      expect(PowerConfig.decode(powerBytes(powerControlEnabled: 2), version: 1)!
           .powerControlEnabled, isTrue);
     });
 
     test('a short payload is rejected whole', () {
-      expect(PowerConfig.decode(powerBytes(length: 8)), isNull);
-      expect(PowerConfig.decode(const []), isNull);
+      expect(PowerConfig.decode(powerBytes(length: 8), version: 1), isNull);
+      expect(PowerConfig.decode(const [], version: 1), isNull);
     });
 
     test('a longer payload decodes its first 9 bytes', () {
       final padded = Uint8List(16)..setRange(0, 9, powerBytes(capacityMah: 20000));
-      expect(PowerConfig.decode(padded)!.capacityMah, 20000);
+      expect(PowerConfig.decode(padded, version: 1)!.capacityMah, 20000);
     });
   });
 
@@ -184,7 +242,7 @@ void main() {
         powerControlEnabled: true,
         voltageDividerRatio: 11.05,
       );
-      final back = PowerConfig.decode(original.encode())!;
+      final back = PowerConfig.decode(original.encode(), version: 1)!;
 
       expect(back.capacityMah, 20000);
       expect(back.minVoltageMv, 42000);

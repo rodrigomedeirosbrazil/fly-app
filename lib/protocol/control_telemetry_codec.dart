@@ -2,6 +2,11 @@ import 'dart:typed_data';
 
 import 'telemetry_frame.dart';
 
+/// Struct versions this app decodes. `ControlTelemetry.ver` changes only when
+/// an existing field changes position or meaning, so it gates the decoding.
+/// Version 2 carries the pack voltage in 10 mV instead of mV.
+const Set<int> kSupportedProtocolVersions = {1, 2};
+
 /// Decodes the `Fly Control` service's binary telemetry struct.
 ///
 /// This is the second hand-duplicated fly-controller header in this repo, and
@@ -14,11 +19,6 @@ import 'telemetry_frame.dart';
 ///
 /// Everything is little-endian and `#pragma pack(1)` — no padding anywhere.
 class ControlTelemetryCodec {
-  /// `ControlTelemetry.ver`. The firmware bumps it only when an existing field
-  /// changes position or meaning, which makes it — and not `INFO`'s broader
-  /// `protocolVersion` — the right gate for decoding this struct.
-  static const int kStructVersion = 1;
-
   /// The size of the struct this app knows.
   ///
   /// A longer packet is future firmware and decodes fine. A shorter one is
@@ -77,7 +77,8 @@ class ControlTelemetryCodec {
       bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
     );
 
-    if (d.getUint8(0) != kStructVersion) return null;
+    final version = d.getUint8(0);
+    if (!kSupportedProtocolVersions.contains(version)) return null;
 
     final flags = d.getUint8(1);
     final validity = d.getUint16(2, Endian.little);
@@ -106,7 +107,7 @@ class ControlTelemetryCodec {
       // derived from a voltage it distrusts is not a reading either.
       socVoltage: battState == SignalState.valid ? d.getUint8(8) : null,
       voltage: battState == SignalState.valid
-          ? d.getUint16(14, Endian.little) / 1000.0
+          ? d.getUint16(14, Endian.little) * (version == 2 ? 10 : 1) / 1000.0
           : null,
       powerKw: has(_vPowerKw) ? d.getUint16(18, Endian.little) / 10.0 : null,
       throttlePct: d.getUint8(9),

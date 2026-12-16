@@ -1,13 +1,8 @@
 import 'dart:typed_data';
 
-/// Series cells in the pack, mirroring the firmware's `BATTERY_CELL_COUNT`.
-///
-/// The firmware has no support for other pack sizes, so this is a constant
-/// rather than a setting — the same choice the web portal made. It lives here
-/// rather than in a widget because the flight panel and the settings screens
-/// both convert pack voltage to per-cell with it, and a second copy would be
-/// a second hand-copied firmware constant to keep in sync.
-const int kSeriesCells = 14;
+/// The cell count of a protocol v1 controller, which has no setting for it.
+/// From v2 the count is `PowerConfig.seriesCells`.
+const int kV1SeriesCells = 14;
 
 /// The four configuration groups. `CFG_GET` and `CFG_SET` work on whole
 /// groups because values like a reduction start and its maximum are only
@@ -109,7 +104,9 @@ class ThermalConfig {
 /// on, and the voltage divider ratio.
 ///
 /// Little-endian, `#pragma pack(1)`, matching `ConfigPower` in the firmware's
-/// `src/BleControl/ControlProtocol.h`.
+/// `src/BleControl/ControlProtocol.h`. Version 1 is 9 bytes with voltages in
+/// mV; version 2 is 12 bytes with voltages in 10 mV, the reference current and
+/// the cell count. Everything above the codec sees mV and [seriesCells].
 class PowerConfig {
   const PowerConfig({
     required this.capacityMah,
@@ -117,9 +114,16 @@ class PowerConfig {
     required this.maxVoltageMv,
     required this.powerControlEnabled,
     required this.voltageDividerRatio,
+    this.protocolVersion = 1,
+    this.seriesCells = kV1SeriesCells,
+    this.referenceCurrentA = 0,
   });
 
-  static const int kLength = 9;
+  static const int kLengthV1 = 9;
+  static const int kLengthV2 = 12;
+
+  /// The v1 size, kept for callers that predate v2.
+  static const int kLength = kLengthV1;
 
   final int capacityMah;
   final int minVoltageMv;
@@ -129,34 +133,54 @@ class PowerConfig {
   /// Sent as hundredths: the firmware stores a float that cannot be memcpy'd.
   final double voltageDividerRatio;
 
-  /// Returns null below [kLength]. Longer decodes its first [kLength] bytes,
-  /// so future firmware appending a field still works; shorter is corruption,
-  /// same reasoning as every other group here.
-  static PowerConfig? decode(List<int> bytes) {
-    if (bytes.length < kLength) return null;
+  /// The version this was decoded with, and so the one [encode] writes.
+  final int protocolVersion;
+
+  /// Always 14 on v1.
+  final int seriesCells;
+
+  /// Learned by the firmware; v2 only. Sent back unchanged on every save.
+  final int referenceCurrentA;
+
+  /// Returns null below the length of [version]. Longer decodes its known
+  /// prefix, so future firmware appending a field still works; shorter is
+  /// corruption, same reasoning as every other group here.
+  static PowerConfig? decode(List<int> bytes, {required int version}) {
+    final v2 = version == 2;
+    if (bytes.length < (v2 ? kLengthV2 : kLengthV1)) return null;
 
     final d = ByteData.sublistView(
       bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
     );
+    final unit = v2 ? 10 : 1;
 
     return PowerConfig(
       capacityMah: d.getUint16(0, Endian.little),
-      minVoltageMv: d.getUint16(2, Endian.little),
-      maxVoltageMv: d.getUint16(4, Endian.little),
+      minVoltageMv: d.getUint16(2, Endian.little) * unit,
+      maxVoltageMv: d.getUint16(4, Endian.little) * unit,
       // Any non-zero is true. The firmware writes 1, but a C bool field read
       // as a byte is not contractually 0-or-1.
       powerControlEnabled: d.getUint8(6) != 0,
       voltageDividerRatio: d.getUint16(7, Endian.little) / 100.0,
+      protocolVersion: version,
+      referenceCurrentA: v2 ? d.getUint16(9, Endian.little) : 0,
+      seriesCells: v2 ? d.getUint8(11) : kV1SeriesCells,
     );
   }
 
   Uint8List encode() {
-    final d = ByteData(kLength);
+    final v2 = protocolVersion == 2;
+    final d = ByteData(v2 ? kLengthV2 : kLengthV1);
+    final unit = v2 ? 10 : 1;
     d.setUint16(0, capacityMah, Endian.little);
-    d.setUint16(2, minVoltageMv, Endian.little);
-    d.setUint16(4, maxVoltageMv, Endian.little);
+    d.setUint16(2, (minVoltageMv / unit).round(), Endian.little);
+    d.setUint16(4, (maxVoltageMv / unit).round(), Endian.little);
     d.setUint8(6, powerControlEnabled ? 1 : 0);
     d.setUint16(7, (voltageDividerRatio * 100).round(), Endian.little);
+    if (v2) {
+      d.setUint16(9, referenceCurrentA, Endian.little);
+      d.setUint8(11, seriesCells);
+    }
     return d.buffer.asUint8List();
   }
 }

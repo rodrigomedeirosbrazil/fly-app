@@ -132,13 +132,21 @@ class SaveFailed extends SaveOutcome {
 /// exactly as if none had been stored. The flight panel never prompts for
 /// anything, because telemetry and `CFG_GET` are unauthenticated.
 class ConfigEditor {
-  ConfigEditor(this._session, {this.onGroupRead, PinStore? pinStore})
+  ConfigEditor(
+    this._session, {
+    this.onGroupRead,
+    PinStore? pinStore,
+    this.protocolVersion = 1,
+  })
       // A named parameter cannot carry a private name, so `this._pinStore`
       // does not compile.
       // ignore: prefer_initializing_formals
       : _pinStore = pinStore;
 
   final ControlSession _session;
+
+  /// The version the Power group is decoded with.
+  final int protocolVersion;
 
   /// Null means nothing is remembered: every connection asks.
   final PinStore? _pinStore;
@@ -478,7 +486,9 @@ class ConfigEditor {
     if (result is! ControlOk) return const SaveOk();
 
     final outcome = switch (group) {
-      ConfigGroup.power => SaveOk(power: PowerConfig.decode(result.payload)),
+      ConfigGroup.power => SaveOk(
+          power: PowerConfig.decode(result.payload, version: protocolVersion),
+        ),
       ConfigGroup.thermal =>
         SaveOk(thermal: ThermalConfig.decode(result.payload)),
       ConfigGroup.bms => SaveOk(bms: BmsConfig.decode(result.payload)),

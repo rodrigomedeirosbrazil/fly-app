@@ -192,7 +192,7 @@ void main() {
   test('an undecodable first binary frame falls back to the sentence',
       () async {
     link.emit(LinkStatus.connected);
-    link.feedBinary(binarySample(ver: 2));
+    link.feedBinary(binarySample(ver: 3));
     await pumpEventQueue();
 
     expect(link.fallbackCalls, 1);
@@ -207,7 +207,7 @@ void main() {
     await pumpEventQueue();
     expect(repo.frame, isNotNull);
 
-    link.feedBinary(binarySample(ver: 2));
+    link.feedBinary(binarySample(ver: 3));
     await pumpEventQueue();
 
     expect(link.fallbackCalls, 0,
