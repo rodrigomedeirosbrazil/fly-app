@@ -10,6 +10,7 @@ import '../../net/release_feed.dart';
 import '../../state/dfu_session.dart';
 import '../../state/firmware_update_checker.dart';
 import '../../state/firmware_update_policy.dart';
+import '../../state/gauge_levels.dart';
 import '../../state/log_browser.dart';
 import '../../state/log_download.dart';
 import '../../state/remote_pairing_controller.dart';
@@ -76,6 +77,8 @@ void openSettings(
               sensorVolts: repo.frame?.voltage,
               hasVoltageSensor: repo.hasVoltageSensor,
               defaultDividerRatio: repo.defaultDividerRatio,
+              cellCountWarning:
+                  cellCountWarning(repo.frame, repo.powerConfig),
             ),
           ),
           onOpenThermal: () => _push(

@@ -23,6 +23,7 @@ enum SettingsError {
   capacityRange,
   minVoltageRange,
   maxVoltageRange,
+  seriesCellsRange,
   dividerRatioRange,
   motorTempRange,
   escTempRange,
@@ -71,14 +72,22 @@ SettingsError validatePowerRanges({
   required int capacityMah,
   required int minVoltageMv,
   required int maxVoltageMv,
+  int seriesCells = 14,
+  int protocolVersion = 1,
 }) {
   if (capacityMah < 1000 || capacityMah > 65000) {
     return SettingsError.capacityRange;
   }
-  if (minVoltageMv < 2500 || minVoltageMv > 63000) {
+  final v2 = protocolVersion == 2;
+  if (v2 && (seriesCells < 10 || seriesCells > 26)) {
+    return SettingsError.seriesCellsRange;
+  }
+  final lo = v2 ? 2500 * seriesCells : 2500;
+  final hi = v2 ? 4500 * seriesCells : 63000;
+  if (minVoltageMv < lo || minVoltageMv > hi) {
     return SettingsError.minVoltageRange;
   }
-  if (maxVoltageMv < 2500 || maxVoltageMv > 63000) {
+  if (maxVoltageMv < lo || maxVoltageMv > hi) {
     return SettingsError.maxVoltageRange;
   }
   return SettingsError.none;
@@ -216,7 +225,7 @@ SettingsError validateThermalOrder({
 /// resulting ratio — so a typo here would be written as a plausible-looking
 /// calibration and caught by nothing. Bounds are the portal's.
 SettingsError validateCalibrationReference(double volts) =>
-    (volts < 10 || volts > 65)
+    (volts < 10 || volts > 115)
         ? SettingsError.calibrationReferenceRange
         : SettingsError.none;
 
@@ -231,11 +240,15 @@ SettingsError validatePower({
   required int minVoltageMv,
   required int maxVoltageMv,
   required double dividerRatio,
+  int seriesCells = 14,
+  int protocolVersion = 1,
 }) {
   final ranges = validatePowerRanges(
     capacityMah: capacityMah,
     minVoltageMv: minVoltageMv,
     maxVoltageMv: maxVoltageMv,
+    seriesCells: seriesCells,
+    protocolVersion: protocolVersion,
   );
   if (ranges != SettingsError.none) return ranges;
 
@@ -275,11 +288,19 @@ SettingsError validateThermal({
 }
 
 /// What to show the pilot, or null when there is nothing wrong.
-String? messageFor(SettingsError error) => switch (error) {
+///
+/// [protocolVersion] 2 states the per-cell range; v1 keeps the pack range.
+String? messageFor(SettingsError error, {int protocolVersion = 1}) =>
+    switch (error) {
       SettingsError.none => null,
       SettingsError.capacityRange => 'Capacidade: 1000 a 65000 mAh',
-      SettingsError.minVoltageRange => 'Tensão mínima: 2,5 a 63,0 V',
-      SettingsError.maxVoltageRange => 'Tensão máxima: 2,5 a 63,0 V',
+      SettingsError.minVoltageRange => protocolVersion == 2
+          ? 'Tensão mínima: 2,5 a 4,5 V por célula'
+          : 'Tensão mínima: 2,5 a 63,0 V',
+      SettingsError.maxVoltageRange => protocolVersion == 2
+          ? 'Tensão máxima: 2,5 a 4,5 V por célula'
+          : 'Tensão máxima: 2,5 a 63,0 V',
+      SettingsError.seriesCellsRange => 'Número de células: 10 a 26',
       SettingsError.dividerRatioRange => 'Divisor: 1,0 a 100,0',
       SettingsError.motorTempRange => 'Temperatura do motor: 0 a 150 °C',
       SettingsError.escTempRange => 'Temperatura do ESC: 0 a 150 °C',
@@ -304,7 +325,7 @@ String? messageFor(SettingsError error) => switch (error) {
         'O início da redução do ESC precisa ser menor que o máximo — '
             'iguais ou invertidos cortam a potência',
       SettingsError.calibrationReferenceRange =>
-        'Tensão de referência: 10 a 65 V',
+        'Tensão de referência: 10 a 115 V',
       SettingsError.invalidNumber =>
         'Preencha todos os campos com números válidos',
     };
