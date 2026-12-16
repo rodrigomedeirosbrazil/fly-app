@@ -583,6 +583,7 @@ class _FlightScreenState extends State<FlightScreen>
                                 reconnecting: _reconnecting,
                                 alerts: alerts,
                                 thermalConfig: widget.thermalConfig,
+                                powerConfig: widget.powerConfig,
                                 controllerType: widget.controllerType,
                                 columns: wide ? 2 : 1,
                                 telemetrySource: widget.telemetrySource,

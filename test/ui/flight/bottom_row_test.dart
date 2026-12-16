@@ -111,6 +111,31 @@ void main() {
     expect(dial(tester, 'gauge-voltage').max, closeTo(4.2, 1e-9));
   });
 
+  testWidgets('per cell uses the configured count, 24 cells', (tester) async {
+    const power24 = PowerConfig(
+      capacityMah: 20000,
+      minVoltageMv: 75600,
+      maxVoltageMv: 99600,
+      powerControlEnabled: true,
+      voltageDividerRatio: 37,
+      protocolVersion: 2,
+      seriesCells: 24,
+    );
+    await tester.pumpWidget(row(BottomRowLayout.full,
+        f: frame(voltage: 88.8), config: power24, perCell: true));
+    expect(find.text('~3,70'), findsOneWidget);
+    expect(dial(tester, 'gauge-voltage').max, closeTo(4.15, 1e-9));
+  });
+
+  testWidgets('per cell with no Power group is blank, not pack over 14', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+        row(BottomRowLayout.full, config: null, perCell: true));
+    expect(find.text('~3,63'), findsNothing);
+    expect(dial(tester, 'gauge-voltage').value, isNull);
+  });
+
   testWidgets('current replaces power, 0 to 300 A', (tester) async {
     await tester.pumpWidget(row(BottomRowLayout.full, showCurrent: true));
     expect(find.byKey(const Key('gauge-power')), findsNothing);

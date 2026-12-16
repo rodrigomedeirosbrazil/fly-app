@@ -32,6 +32,7 @@ class DetailsView extends StatelessWidget {
     this.reconnecting = false,
     required this.alerts,
     this.thermalConfig,
+    this.powerConfig,
     this.controllerType = ControllerType.unknown,
     this.telemetrySource,
     this.rejectedFrames = 0,
@@ -51,6 +52,7 @@ class DetailsView extends StatelessWidget {
   final bool reconnecting;
   final List<FlightAlert> alerts;
   final ThermalConfig? thermalConfig;
+  final PowerConfig? powerConfig;
   final ControllerType controllerType;
   final TelemetrySource? telemetrySource;
   final int rejectedFrames;
@@ -100,8 +102,9 @@ class DetailsView extends StatelessWidget {
 
   List<(String, List<(String, String)>)> _sections() {
     final f = frame;
-    final cell = f == null ? null : perCellVolts(f);
+    final cell = f == null ? null : perCellVolts(f, seriesCells: powerConfig?.seriesCells);
     final t = thermalConfig;
+    final cellWarning = cellCountWarning(f, powerConfig);
     return [
       (
         'BATERIA',
@@ -121,7 +124,7 @@ class DetailsView extends StatelessWidget {
             cell == null
                 ? '–'
                 : cell.estimated
-                ? 'Calculado ÷${kV1SeriesCells}S'
+                ? 'Calculado ÷${powerConfig?.seriesCells}S'
                 : 'BMS · menor célula',
           ),
           (
@@ -132,6 +135,7 @@ class DetailsView extends StatelessWidget {
                       '${decimal(f.cellMaxMv! / 1000, 2)} V',
           ),
           ('Delta de células', _or(f?.cellDeltaMv, ' mV')),
+          if (cellWarning != null) ('Aviso', cellWarning),
           ('BMS', _bms),
           (
             'BMS: tensão',
