@@ -42,8 +42,10 @@ class _DfuTransportImpl implements DfuTransport {
   Future<bool> authenticateRemembered() => _editor.authenticateRemembered();
 
   @override
-  Future<ControlResult> request({required int op, List<int> payload = const []}) =>
-      _session.request(op: op, payload: payload);
+  Future<ControlResult> request({
+    required int op,
+    List<int> payload = const [],
+  }) => _session.request(op: op, payload: payload);
 
   @override
   Future<void> writeData(List<int> bytes) => _link.writeDfuData(bytes);
@@ -63,17 +65,17 @@ class TelemetryRepository extends ChangeNotifier {
     DateTime Function()? clock,
     BuzzerMirror? mirror,
     PinStore? pinStore,
-  })  : // Same as `_mirror` below: a named parameter cannot be private.
-        // ignore: prefer_initializing_formals
-        _pinStore = pinStore,
-        // prefer_initializing_formals suggests `this._mirror`, which does not
-        // compile: a named parameter cannot carry a private name. Same
-        // situation as ControlSession's `_send`.
-        // ignore: prefer_initializing_formals
-        _mirror = mirror,
-        _link = link ?? FlyControllerLink(),
-        _health = health ?? LinkHealth(),
-        _now = clock ?? DateTime.now {
+  }) : // Same as `_mirror` below: a named parameter cannot be private.
+       // ignore: prefer_initializing_formals
+       _pinStore = pinStore,
+       // prefer_initializing_formals suggests `this._mirror`, which does not
+       // compile: a named parameter cannot carry a private name. Same
+       // situation as ControlSession's `_send`.
+       // ignore: prefer_initializing_formals
+       _mirror = mirror,
+       _link = link ?? FlyControllerLink(),
+       _health = health ?? LinkHealth(),
+       _now = clock ?? DateTime.now {
     // Built here rather than in the initialiser list so the player can report
     // failures back: a beep that fails silently is indistinguishable from a
     // controller with nothing to say, which is how this subsystem reached
@@ -107,6 +109,7 @@ class TelemetryRepository extends ChangeNotifier {
     _audioError = error.toString();
     notifyListeners();
   }
+
   final LineAssembler _assembler = LineAssembler();
 
   late final StreamSubscription<LinkStatus> _statusSub;
@@ -165,9 +168,14 @@ class TelemetryRepository extends ChangeNotifier {
   /// INFO was read and names a protocol version this app does not know. Flight
   /// data still arrives through `$XCTOD`; the app says it is out of date.
   bool get protocolUnsupported {
+    if (_protocolUnsupportedLatched) return true;
     final i = _link.info;
     return i != null && !kSupportedProtocolVersions.contains(i.protocolVersion);
   }
+
+  /// The link drops INFO when it falls back to `$XCTOD`, so the verdict is
+  /// kept here for the rest of the connection.
+  bool _protocolUnsupportedLatched = false;
 
   /// `INFO.appVersion` as reported — a release tag on CI builds, `dev` on a
   /// local one. Null on the `$XCTOD` path. [firmwareVersion] is the display
@@ -226,7 +234,7 @@ class TelemetryRepository extends ChangeNotifier {
     // Turning sound on answers "does this work?" immediately, rather than
     // leaving the pilot to arm the aircraft to find out.
     if (!value) _audioError = null;
-      await _mirror!.confirmAudible();
+    await _mirror!.confirmAudible();
   }
 
   /// Whether the controller reports a selectable motor temperature source.
@@ -421,11 +429,15 @@ class TelemetryRepository extends ChangeNotifier {
   void _retuneGesture() {
     final f = frame;
     if (f == null) return;
-    unawaited(_mirror!.retuneState(gestureFrequencyFor(
-      isArmed: f.isArmed,
-      armCharge: f.armCharge,
-      powerScale: f.powerScale,
-    )));
+    unawaited(
+      _mirror!.retuneState(
+        gestureFrequencyFor(
+          isArmed: f.isArmed,
+          armCharge: f.armCharge,
+          powerScale: f.powerScale,
+        ),
+      ),
+    );
   }
 
   void _onStatus(LinkStatus s) {
@@ -435,6 +447,7 @@ class TelemetryRepository extends ChangeNotifier {
       // the next connection re-runs discovery from scratch.
       _assembler.reset();
       _anyFrameRendered = false;
+      _protocolUnsupportedLatched = false;
       // Per connection, like the firmware's own auth state. A reply arriving
       // after a reconnect must not reach a request from the previous one.
       _session?.dispose();
@@ -488,6 +501,11 @@ class TelemetryRepository extends ChangeNotifier {
         )) {
           // A struct version this app cannot read fails on the very first
           // frame or never, so nothing on screen changes underneath anyone.
+          final i = _link.info;
+          if (i != null &&
+              !kSupportedProtocolVersions.contains(i.protocolVersion)) {
+            _protocolUnsupportedLatched = true;
+          }
           unawaited(_link.fallBackToXctod());
         }
         if (decoded) {

@@ -189,7 +189,7 @@ mid-flight would silently change which readings exist, and the flight clock
 would vanish under a pilot reading it. `lib/state/telemetry_source_policy.dart`
 is pure and table-tested for the same reason `ble_permission_policy.dart` is.
 
-### The gate is the frame's `ver`, not `INFO.protocolVersion`
+### The telemetry gate is the frame's `ver`; Power encoding follows `INFO.protocolVersion`
 
 `kSupportedProtocolVersions` is `{1, 2}`. The struct carries its own version at
 offset 0, and the telemetry codec accepts the versions in that set; any other
@@ -205,8 +205,9 @@ always encodes the way that controller expects, and sends `referenceCurrentA`
 back unchanged. `INFO.protocolVersion` reaches `ConfigEditor` and the
 repository for that; when INFO was not read, v1 is assumed.
 
-An INFO version outside the set sets `TelemetryRepository.protocolUnsupported`:
-the flight screen shows "Atualize o app" and the flight data still arrives
+An INFO version outside the set sets `TelemetryRepository.protocolUnsupported`.
+The link clears INFO when it falls back, so the repository latches the verdict
+(per connection) when the first frame is rejected: the flight screen shows "Atualize o app" and the flight data still arrives
 through `$XCTOD`.
 
 ### A short packet is corruption, not an old struct
