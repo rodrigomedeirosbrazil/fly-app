@@ -105,7 +105,9 @@ class FakeLink extends FlyControllerLink {
       final reply = bytes[0] == kOpLogList
           ? _logListReply(files)
           : _logReadReply(files, bytes.sublist(3));
-      Timer.run(() => _responses.add([bytes[0], bytes[1], 0, reply.length, ...reply]));
+      Timer.run(
+        () => _responses.add([bytes[0], bytes[1], 0, reply.length, ...reply]),
+      );
       return;
     }
     commands.add(bytes);
@@ -236,13 +238,16 @@ class FakeLink extends FlyControllerLink {
   int fallbackCalls = 0;
 
   @override
-  Future<void> fallBackToXctod() async => fallbackCalls++;
+  Future<void> fallBackToXctod() async {
+    fallbackCalls++;
+    fakeInfo = null; // like the real link
+  }
 
   void emit(LinkStatus s) => _status.add(s);
 
   void feed(String line) => _payloads.add(
-        TelemetryPayload(TelemetrySource.xctod, '$line\r\n'.codeUnits),
-      );
+    TelemetryPayload(TelemetrySource.xctod, '$line\r\n'.codeUnits),
+  );
 
   void feedBinary(Uint8List bytes) =>
       _payloads.add(TelemetryPayload(TelemetrySource.control, bytes));

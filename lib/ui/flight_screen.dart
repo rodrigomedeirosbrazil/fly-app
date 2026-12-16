@@ -38,6 +38,7 @@ class FlightScreen extends StatefulWidget {
     required this.stale,
     this.firmwareVersion,
     this.firmwareBuild,
+    this.protocolUnsupported = false,
     this.thermalConfig,
     this.onOpenSettings,
     this.muted = false,
@@ -82,6 +83,9 @@ class FlightScreen extends StatefulWidget {
 
   /// When that firmware was built. Null on controllers that do not send it.
   final String? firmwareBuild;
+
+  /// The controller speaks a newer protocol than this app knows.
+  final bool protocolUnsupported;
 
   /// This pilot's configured reduction thresholds, or null when they are not
   /// known. Null draws no band and changes nothing else.
@@ -349,6 +353,7 @@ class _FlightScreenState extends State<FlightScreen>
       children: [
         _statusRow(context, f),
         gap,
+        if (widget.protocolUnsupported) ...[const _UpdateAppNotice(), gap],
         Expanded(flex: 5, child: BatteryGaugeCard(frame: f)),
         gap,
         FlightTimesRow(frame: f),
@@ -392,6 +397,10 @@ class _FlightScreenState extends State<FlightScreen>
                   children: [
                     _statusRow(context, f),
                     gap,
+                    if (widget.protocolUnsupported) ...[
+                      const _UpdateAppNotice(),
+                      gap,
+                    ],
                     Expanded(child: BatteryGaugeCard(frame: f)),
                     gap,
                     FlightTimesRow(frame: f),
@@ -583,6 +592,7 @@ class _FlightScreenState extends State<FlightScreen>
                                 reconnecting: _reconnecting,
                                 alerts: alerts,
                                 thermalConfig: widget.thermalConfig,
+                                powerConfig: widget.powerConfig,
                                 controllerType: widget.controllerType,
                                 columns: wide ? 2 : 1,
                                 telemetrySource: widget.telemetrySource,
@@ -608,6 +618,27 @@ class _FlightScreenState extends State<FlightScreen>
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _UpdateAppNotice extends StatelessWidget {
+  const _UpdateAppNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        'Atualize o app: este controlador usa uma versão mais nova.',
+        style: TextStyle(color: scheme.onErrorContainer, fontSize: 12),
       ),
     );
   }

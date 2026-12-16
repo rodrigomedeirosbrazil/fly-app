@@ -6,6 +6,7 @@ import 'package:fly_app/state/gauge_levels.dart';
 TelemetryFrame _frame({
   double? voltage = 50.4,
   int? cellMinMv,
+  int? bmsCellCount,
   double? motorTempC,
   double? escTempC,
 }) =>
@@ -27,6 +28,7 @@ TelemetryFrame _frame({
       bmsMaxTempC: null,
       cellMinMv: cellMinMv,
       cellMaxMv: null,
+      bmsCellCount: bmsCellCount,
       receivedAt: DateTime.utc(2026, 10, 12),
     );
 
@@ -137,21 +139,76 @@ void main() {
     });
   });
 
+  group('v2 cell count', () {
+    PowerConfig power24() => const PowerConfig(
+          capacityMah: 20000,
+          minVoltageMv: 75600,
+          maxVoltageMv: 99600,
+          powerControlEnabled: true,
+          voltageDividerRatio: 37,
+          protocolVersion: 2,
+          seriesCells: 24,
+        );
+
+    test('the per-cell range follows the configured count', () {
+      final r = voltageRange(power24(), perCell: true)!;
+      expect(r.min, closeTo(3.15, 1e-9));
+      expect(r.max, closeTo(4.15, 1e-9));
+    });
+
+    const config14 = PowerConfig(
+      capacityMah: 20000,
+      minVoltageMv: 44100,
+      maxVoltageMv: 58800,
+      powerControlEnabled: true,
+      voltageDividerRatio: 23.13,
+    );
+
+    test('a BMS count that differs from the configured one warns', () {
+      expect(cellCountWarning(_frame(bmsCellCount: 13), config14),
+          'O BMS informa 13 células, mas o controlador está configurado para 14.');
+    });
+
+    test('without a BMS the voltage decides', () {
+      expect(cellCountWarning(_frame(voltage: 100.8), config14),
+          'A tensão não combina com 14 células. Confira o número de células.');
+      expect(cellCountWarning(_frame(voltage: 50.4), config14), isNull);
+    });
+
+    test('a BMS cell count of 0 or no config falls through', () {
+      expect(cellCountWarning(_frame(bmsCellCount: 0, voltage: 50.4), config14),
+          isNull);
+      expect(cellCountWarning(_frame(bmsCellCount: 0, voltage: 100.8), config14),
+          isNotNull);
+      expect(cellCountWarning(_frame(bmsCellCount: 13), null), isNull);
+      expect(cellCountWarning(null, config14), isNull);
+    });
+  });
+
   group('perCellVolts', () {
     test('prefers the BMS minimum cell', () {
-      final r = perCellVolts(_frame(cellMinMv: 3712))!;
+      final r = perCellVolts(_frame(cellMinMv: 3712), seriesCells: null)!;
       expect(r.volts, closeTo(3.712, 1e-9));
       expect(r.estimated, isFalse);
     });
 
-    test('falls back to the pack over 14, marked as an estimate', () {
-      final r = perCellVolts(_frame())!;
+    test('falls back to the pack over the cell count, marked as an estimate',
+        () {
+      final r = perCellVolts(_frame(), seriesCells: 14)!;
       expect(r.volts, closeTo(3.6, 1e-9));
       expect(r.estimated, isTrue);
+      expect(perCellVolts(_frame(voltage: 88.8), seriesCells: 24)!.volts,
+          closeTo(3.70, 1e-9));
+      expect(perCellVolts(_frame(voltage: 48.1), seriesCells: 13)!.volts,
+          closeTo(3.70, 1e-9));
+    });
+
+    test('the Power group not read yet is blank, never pack over 14', () {
+      expect(perCellVolts(_frame(voltage: 50.4), seriesCells: null), isNull);
     });
 
     test('no voltage and no cell is no reading', () {
-      expect(perCellVolts(_frame(voltage: null)), isNull);
+      expect(perCellVolts(_frame(voltage: null), seriesCells: 14), isNull);
     });
   });
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../protocol/config_groups.dart';
 import '../../protocol/settings_validation.dart';
@@ -15,6 +16,7 @@ class PowerSettingsScreen extends StatefulWidget {
     required this.sensorVolts,
     this.hasVoltageSensor = true,
     this.defaultDividerRatio,
+    this.cellCountWarning,
   });
 
   final ConfigEditor editor;
@@ -35,6 +37,10 @@ class PowerSettingsScreen extends StatefulWidget {
   /// send it — then neither the label nor the restore button appears.
   final double? defaultDividerRatio;
 
+  /// From `cellCountWarning()`: the BMS or the voltage disagrees with the
+  /// configured cell count.
+  final String? cellCountWarning;
+
   @override
   State<PowerSettingsScreen> createState() => _PowerSettingsScreenState();
 }
@@ -42,6 +48,7 @@ class PowerSettingsScreen extends StatefulWidget {
 class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
   late TextEditingController _minVoltageCellController;
   late TextEditingController _maxVoltageCellController;
+  late TextEditingController _cellsController;
   late TextEditingController _capacityCustomController;
   late TextEditingController _bmsReferenceController;
 
@@ -64,10 +71,11 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
     final p = widget.config;
 
     // Voltage controllers: per-cell format
-    final minPerCell =
-        p != null ? (p.minVoltageMv / 1000) / kSeriesCells : 0.0;
-    final maxPerCell =
-        p != null ? (p.maxVoltageMv / 1000) / kSeriesCells : 0.0;
+    final cells = p?.seriesCells ?? kV1SeriesCells;
+    final minPerCell = p != null ? (p.minVoltageMv / 1000) / cells : 0.0;
+    final maxPerCell = p != null ? (p.maxVoltageMv / 1000) / cells : 0.0;
+
+    _cellsController = TextEditingController(text: p != null ? '$cells' : '');
 
     _minVoltageCellController = TextEditingController(
       text: p != null ? minPerCell.toStringAsFixed(2) : '',
@@ -112,6 +120,7 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
     if (oldWidget.config != widget.config) {
       _minVoltageCellController.dispose();
       _maxVoltageCellController.dispose();
+      _cellsController.dispose();
       _capacityCustomController.dispose();
       _bmsReferenceController.dispose();
       _initializeControllers();
@@ -121,6 +130,7 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
   List<TextEditingController> get _controllers => [
         _minVoltageCellController,
         _maxVoltageCellController,
+        _cellsController,
         _capacityCustomController,
         _bmsReferenceController,
       ];
@@ -141,6 +151,20 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
   /// only way to turn power limiting off.
   late bool _powerControlEnabled;
 
+  int get _version => widget.config?.protocolVersion ?? 1;
+
+  bool get _hasCellField => _version == 2;
+
+  /// The count the pack values are computed with: the field on v2 (null when
+  /// unreadable), the fixed 14 on v1.
+  int? get _cells {
+    final c = widget.config;
+    if (c == null) return null;
+    if (!_hasCellField) return c.seriesCells;
+    final v = parseSetting(_cellsController.text);
+    return v != null && v == v.roundToDouble() ? v.toInt() : null;
+  }
+
   SettingsError _validatePower() {
     if (widget.config == null) return SettingsError.none;
 
@@ -148,7 +172,8 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
     // comma -- must not read as a deliberate 0 V.
     final minPerCell = parseSetting(_minVoltageCellController.text);
     final maxPerCell = parseSetting(_maxVoltageCellController.text);
-    if (minPerCell == null || maxPerCell == null) {
+    final cells = _cells;
+    if (minPerCell == null || maxPerCell == null || cells == null) {
       return SettingsError.invalidNumber;
     }
     if (_showCustomCapacity &&
@@ -156,8 +181,8 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
       return SettingsError.invalidNumber;
     }
 
-    final minVoltageMv = (minPerCell * kSeriesCells * 1000).toInt();
-    final maxVoltageMv = (maxPerCell * kSeriesCells * 1000).toInt();
+    final minVoltageMv = (minPerCell * cells * 1000).round();
+    final maxVoltageMv = (maxPerCell * cells * 1000).round();
 
     final capacityMah = _getSelectedCapacityMah();
 
@@ -166,6 +191,8 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
       minVoltageMv: minVoltageMv,
       maxVoltageMv: maxVoltageMv,
       dividerRatio: widget.config?.voltageDividerRatio ?? 0,
+      seriesCells: cells,
+      protocolVersion: _version,
     );
   }
 
@@ -182,22 +209,22 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
 
   double _getMinVoltageMv() {
     final minPerCell = parseSetting(_minVoltageCellController.text) ?? 0;
-    return minPerCell * kSeriesCells * 1000;
+    return minPerCell * (_cells ?? kV1SeriesCells) * 1000;
   }
 
   double _getMaxVoltageMv() {
     final maxPerCell = parseSetting(_maxVoltageCellController.text) ?? 0;
-    return maxPerCell * kSeriesCells * 1000;
+    return maxPerCell * (_cells ?? kV1SeriesCells) * 1000;
   }
 
   double _getPackTotalMin() {
     final minPerCell = parseSetting(_minVoltageCellController.text) ?? 0;
-    return minPerCell * kSeriesCells;
+    return minPerCell * (_cells ?? kV1SeriesCells);
   }
 
   double _getPackTotalMax() {
     final maxPerCell = parseSetting(_maxVoltageCellController.text) ?? 0;
-    return maxPerCell * kSeriesCells;
+    return maxPerCell * (_cells ?? kV1SeriesCells);
   }
 
   double? _getComputedCalibrationRatio() {
@@ -241,6 +268,9 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
         maxVoltageMv: _getMaxVoltageMv().round(),
         powerControlEnabled: _powerControlEnabled,
         voltageDividerRatio: ratio,
+        protocolVersion: widget.config?.protocolVersion ?? 1,
+        seriesCells: _cells ?? widget.config?.seriesCells ?? kV1SeriesCells,
+        referenceCurrentA: widget.config?.referenceCurrentA ?? 0,
       );
 
   Future<void> _save(PowerConfig config, {String? pin}) async {
@@ -306,8 +336,9 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
       case SaveOk(:final power):
         _showSnackBar('Gravado');
         if (power != null) {
-          final minPerCell = (power.minVoltageMv / 1000) / kSeriesCells;
-          final maxPerCell = (power.maxVoltageMv / 1000) / kSeriesCells;
+          final minPerCell = (power.minVoltageMv / 1000) / power.seriesCells;
+          final maxPerCell = (power.maxVoltageMv / 1000) / power.seriesCells;
+          _cellsController.text = '${power.seriesCells}';
           _minVoltageCellController.text = minPerCell.toStringAsFixed(2);
           _maxVoltageCellController.text = maxPerCell.toStringAsFixed(2);
           _powerControlEnabled = power.powerControlEnabled;
@@ -408,7 +439,8 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final powerError = _validatePower();
-    final powerErrorMessage = messageFor(powerError);
+    final powerErrorMessage =
+        messageFor(powerError, protocolVersion: _version);
 
     final saveDisabled = widget.config == null ||
         widget.armed ||
@@ -493,6 +525,42 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
                   SettingsCard(
                     title: 'TENSÕES POR CÉLULA',
                     children: [
+                      if (_hasCellField) ...[
+                        TextField(
+                          key: const Key('series-cells'),
+                          controller: _cellsController,
+                          decoration: const InputDecoration(
+                            labelText: 'Número de células',
+                            border: OutlineInputBorder(),
+                            helperText: '10 a 26',
+                          ),
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                        ),
+                        if (widget.cellCountWarning != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              widget.cellCountWarning!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        if (_cells != widget.config?.seriesCells)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: Text(
+                              'Confira o carregador: a tensão de carga muda '
+                              'com o número de células.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        const SizedBox(height: 12),
+                      ],
                       TextField(
                         key: const Key('min-voltage-cell'),
                         controller: _minVoltageCellController,
@@ -500,7 +568,7 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
                           labelText: 'Tensão Mínima (V)',
                           border: const OutlineInputBorder(),
                           helperText:
-                              'Total: ${minPackVoltage.toStringAsFixed(2)} V (14 células)',
+                              'Total: ${minPackVoltage.toStringAsFixed(2)} V (${_cells ?? kV1SeriesCells} células)',
                         ),
                         keyboardType: kSettingsKeyboard,
                         inputFormatters: kSettingsFormatters,
@@ -513,7 +581,7 @@ class _PowerSettingsScreenState extends State<PowerSettingsScreen> {
                           labelText: 'Tensão Máxima (V)',
                           border: const OutlineInputBorder(),
                           helperText:
-                              'Total: ${maxPackVoltage.toStringAsFixed(2)} V (14 células)',
+                              'Total: ${maxPackVoltage.toStringAsFixed(2)} V (${_cells ?? kV1SeriesCells} células)',
                         ),
                         keyboardType: kSettingsKeyboard,
                         inputFormatters: kSettingsFormatters,

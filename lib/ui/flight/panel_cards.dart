@@ -378,7 +378,7 @@ class BottomRowCards extends StatelessWidget {
       {Key? key, String? caption}) {
     final f = frame;
     final range = voltageRange(powerConfig, perCell: cell);
-    final reading = (cell && f != null) ? perCellVolts(f) : null;
+    final reading = (cell && f != null) ? perCellVolts(f, seriesCells: powerConfig?.seriesCells) : null;
     final value = cell ? reading?.volts : f?.voltage;
     return BarGauge(
       key: key,
@@ -455,7 +455,8 @@ class BottomRowCards extends StatelessWidget {
   /// the row is not left mostly empty. Nothing to switch, so no tap.
   Widget _wide(ColorScheme s) {
     final f = frame;
-    final reading = f == null ? null : perCellVolts(f);
+    final reading =
+        f == null ? null : perCellVolts(f, seriesCells: powerConfig?.seriesCells);
     return PanelCard(
       key: const Key('voltage-wide'),
       child: Row(children: [

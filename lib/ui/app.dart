@@ -169,6 +169,7 @@ class _FlyAppState extends State<FlyApp> {
             stale: _repo.isStale,
             firmwareVersion: _repo.firmwareVersion,
             firmwareBuild: _repo.firmwareBuild,
+            protocolUnsupported: _repo.protocolUnsupported,
             thermalConfig: _repo.thermalConfig,
             controllerType: _repo.controllerType,
             powerConfig: _repo.powerConfig,

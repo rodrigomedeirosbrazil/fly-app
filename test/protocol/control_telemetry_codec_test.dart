@@ -115,8 +115,20 @@ void main() {
     });
 
     test('an unknown struct version is rejected, not decoded hopefully', () {
-      expect(ControlTelemetryCodec.decode(bytes(ver: 2), receivedAt: at), isNull);
+      expect(ControlTelemetryCodec.decode(bytes(ver: 3), receivedAt: at), isNull);
       expect(ControlTelemetryCodec.decode(bytes(ver: 0), receivedAt: at), isNull);
+    });
+
+    test('v1 voltage is in millivolts', () {
+      final f = ControlTelemetryCodec.decode(
+          bytes(ver: 1, batteryMv: 50400, signalStates: allValid), receivedAt: at)!;
+      expect(f.voltage, closeTo(50.4, 1e-9));
+    });
+
+    test('v2 voltage is in 10 mV', () {
+      final f = ControlTelemetryCodec.decode(
+          bytes(ver: 2, batteryMv: 10080, signalStates: allValid), receivedAt: at)!;
+      expect(f.voltage, closeTo(100.8, 1e-9));
     });
 
     test('a longer packet decodes its first 56 bytes and ignores the tail', () {

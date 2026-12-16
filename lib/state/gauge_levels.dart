@@ -98,18 +98,49 @@ GaugeRange? voltageRange(PowerConfig? config, {bool perCell = false}) {
   final lo = config.minVoltageMv / 1000;
   final hi = config.maxVoltageMv / 1000;
   if (lo <= 0 || hi <= lo) return null;
-  final divisor = perCell ? kSeriesCells : 1;
+  final divisor = perCell ? config.seriesCells : 1;
   return GaugeRange(lo / divisor, hi / divisor);
 }
 
 /// Per-cell voltage: the BMS minimum cell — a measurement — or the pack over
-/// [kSeriesCells], which is a mean and says so through [estimated].
-({double volts, bool estimated})? perCellVolts(TelemetryFrame f) {
+/// [seriesCells], which is a mean and says so through [estimated].
+///
+/// A null [seriesCells] means the Power group is not read yet, and the mean is
+/// blank rather than guessed from a default count.
+({double volts, bool estimated})? perCellVolts(
+  TelemetryFrame f, {
+  required int? seriesCells,
+}) {
   final min = f.cellMinMv;
   if (min != null) return (volts: min / 1000, estimated: false);
   final v = f.voltage;
-  if (v == null) return null;
-  return (volts: v / kSeriesCells, estimated: true);
+  if (v == null || seriesCells == null || seriesCells <= 0) return null;
+  return (volts: v / seriesCells, estimated: true);
+}
+
+/// Per-cell voltage outside this range says the configured cell count is wrong.
+const double _kPlausibleCellMinV = 2.5;
+const double _kPlausibleCellMaxV = 4.5;
+
+/// An informational note when the configured cell count does not fit what the
+/// controller sees, or null. It never limits anything.
+String? cellCountWarning(TelemetryFrame? f, PowerConfig? config) {
+  if (f == null || config == null) return null;
+  final cells = config.seriesCells;
+  final bms = f.bmsCellCount;
+  if (bms != null && bms > 0 && bms != cells) {
+    return 'O BMS informa $bms células, mas o controlador está '
+        'configurado para $cells.';
+  }
+  final v = f.voltage;
+  if (v != null && cells > 0) {
+    final perCell = v / cells;
+    if (perCell < _kPlausibleCellMinV || perCell > _kPlausibleCellMaxV) {
+      return 'A tensão não combina com $cells células. '
+          'Confira o número de células.';
+    }
+  }
+  return null;
 }
 
 /// The two thermal levels, carried from frame to frame for the hysteresis.

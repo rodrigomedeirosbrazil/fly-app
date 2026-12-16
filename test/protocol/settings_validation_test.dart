@@ -196,19 +196,21 @@ void main() {
   });
 
   group('the calibration reference, which only this app collects', () {
-    // The portal bounds what the pilot reads off the BMS at 10-65 V before
+    // The portal bounds what the pilot reads off the BMS at 10-115 V before
     // computing a ratio from it. The firmware never sees this number -- it
     // only receives the ratio -- so nothing downstream would catch a typo.
     test('accepts a plausible pack voltage', () {
       expect(validateCalibrationReference(10), SettingsError.none);
       expect(validateCalibrationReference(51.2), SettingsError.none);
       expect(validateCalibrationReference(65), SettingsError.none);
+      expect(validateCalibrationReference(115), SettingsError.none);
+      expect(validateCalibrationReference(100.8), SettingsError.none);
     });
 
     test('refuses a reading no 14S pack produces', () {
       expect(validateCalibrationReference(9.99),
           SettingsError.calibrationReferenceRange);
-      expect(validateCalibrationReference(65.01),
+      expect(validateCalibrationReference(115.01),
           SettingsError.calibrationReferenceRange);
       expect(validateCalibrationReference(0),
           SettingsError.calibrationReferenceRange);
@@ -334,6 +336,54 @@ void main() {
           'Diferença máxima entre células: 50 a 1000 mV');
       expect(messageFor(SettingsError.bmsTempLimitRange),
           'Temperatura máxima do BMS: 30 a 80 °C');
+    });
+  });
+
+  group('power ranges on protocol v2, per cell', () {
+    SettingsError v2(int cells, int minMv, int maxMv) => validatePowerRanges(
+          capacityMah: 20000,
+          minVoltageMv: minMv,
+          maxVoltageMv: maxMv,
+          seriesCells: cells,
+          protocolVersion: 2,
+        );
+
+    test('24 cells accept a pack window above 63 V', () {
+      expect(v2(24, 75600, 99600), SettingsError.none);
+    });
+
+    test('24 cells refuse a minimum that is a 14S value', () {
+      expect(v2(24, 44100, 99600), SettingsError.minVoltageRange);
+    });
+
+    test('13 cells accept 3.15 to 4.15 V per cell', () {
+      expect(v2(13, 40950, 53950), SettingsError.none);
+    });
+
+    test('the cell count is 10 to 26', () {
+      expect(v2(9, 30000, 40000), SettingsError.seriesCellsRange);
+      expect(v2(27, 80000, 100000), SettingsError.seriesCellsRange);
+    });
+
+    test('the per-cell floor is 2.5 V', () {
+      expect(v2(14, 34999, 58100), SettingsError.minVoltageRange);
+      expect(v2(14, 35000, 58100), SettingsError.none);
+    });
+
+    test('v1 keeps 2500 to 63000 mV', () {
+      expect(
+          validatePowerRanges(
+              capacityMah: 20000, minVoltageMv: 2500, maxVoltageMv: 63000),
+          SettingsError.none);
+    });
+
+    test('the messages follow the version', () {
+      expect(messageFor(SettingsError.seriesCellsRange),
+          'Número de células: 10 a 26');
+      expect(messageFor(SettingsError.minVoltageRange, protocolVersion: 2),
+          'Tensão mínima: 2,5 a 4,5 V por célula');
+      expect(messageFor(SettingsError.minVoltageRange),
+          'Tensão mínima: 2,5 a 63,0 V');
     });
   });
 }

@@ -189,25 +189,33 @@ mid-flight would silently change which readings exist, and the flight clock
 would vanish under a pilot reading it. `lib/state/telemetry_source_policy.dart`
 is pure and table-tested for the same reason `ble_permission_policy.dart` is.
 
-### The gate is the frame's `ver`, not `INFO.protocolVersion`
+### The telemetry gate is the frame's `ver`; Power encoding follows `INFO.protocolVersion`
 
-`ControlTelemetryCodec.kStructVersion` is **1**. The struct carries its own version at
-offset 0, bumped only when a telemetry field changes position or meaning.
-`INFO.protocolVersion` is broader — it also moves for config opcodes this app
-never sends — so gating the panel on it would cost the flight clock for a
-change that does not affect the panel. `protocolVersion` is recorded as a
-diagnostic and nothing else.
+`kSupportedProtocolVersions` is `{1, 2}`. The struct carries its own version at
+offset 0, and the telemetry codec accepts the versions in that set; any other
+is rejected whole and falls back to `$XCTOD`. Version 1 means pack voltage in
+mV and 14 cells. Version 2 means voltage in 10 mV and a cell count that the
+controller reports (10-26), with the Power group growing from 9 to 12 bytes
+(reference current and cell count appended).
 
-Note the protocol document claims a higher `protocolVersion` still works
-because of the append rule. That is not true in the case the bump is defined
-for: if a field *moved*, appending saves nothing. See `ROADMAP.md`.
+**The conversion lives only in the codecs** (`control_telemetry_codec.dart`
+and `config_groups.dart`). Everything above them sees mV and a cell count.
+`PowerConfig` carries the `protocolVersion` it was decoded with, so a save
+always encodes the way that controller expects, and sends `referenceCurrentA`
+back unchanged. `INFO.protocolVersion` reaches `ConfigEditor` and the
+repository for that; when INFO was not read, v1 is assumed.
+
+An INFO version outside the set sets `TelemetryRepository.protocolUnsupported`.
+The link clears INFO when it falls back, so the repository latches the verdict
+(per connection) when the first frame is rejected: the flight screen shows "Atualize o app" and the flight data still arrives
+through `$XCTOD`.
 
 ### A short packet is corruption, not an old struct
 
 `ControlTelemetryCodec.kMinTelemetryLength` is **56**. Longer packets decode their first 56 bytes,
 so future firmware works. Shorter ones are rejected whole and counted.
 
-At protocol version 1 no older struct exists, so a short packet can only be
+At every supported version no older struct exists, so a short packet can only be
 corruption or an ATT-truncated notification — which is what the rejected-frame
 counter on the connection screen exists to diagnose. Decoding as far as the
 bytes go would turn a 20-byte fragment into a panel of plausible readings with
@@ -453,9 +461,16 @@ offers, and a voltage divider that is **derived, not typed** — the formula
 comes from `src/WebServer/Pages/ConfigPowerPage.h`.
 A pilot who knows one surface should recognise the other.
 
-`kSeriesCells` is 14, mirroring the firmware's `BATTERY_CELL_COUNT`. Both the
-flight panel and the settings screens convert pack voltage to per-cell with
-it.
+The cell count is `PowerConfig.seriesCells`: fixed at `kV1SeriesCells` (14) on
+v1, configurable on v2 through the "Número de células" field (10-26). The
+flight panel and the settings screens convert pack voltage to per-cell with it
+(`perCellVolts`, `cellCountWarning` in `gauge_levels.dart`); with no count
+known and no BMS the per-cell reading is blank, never pack / 14.
+
+Validation (`settings_validation.dart`): on v2 min and max must be within
+2.5-4.5 V times the cell count; on v1, 2500-63000 mV. The calibration
+reference is 10-115 V. Changing the count keeps the typed per-cell values and
+moves the pack totals, and warns to check the charger.
 
 Calibration goes inert when `frame.voltage` is null — the codec already nulls
 it unless the battery-voltage signal state is `Valid`, so "no trustworthy

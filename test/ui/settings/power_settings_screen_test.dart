@@ -71,6 +71,17 @@ class RecordingEditor extends Fake implements ConfigEditor {
       const SaveOk();
 }
 
+const powerV2 = PowerConfig(
+  capacityMah: 18000,
+  minVoltageMv: 44100,
+  maxVoltageMv: 58100,
+  powerControlEnabled: true,
+  voltageDividerRatio: 11.0,
+  protocolVersion: 2,
+  seriesCells: 14,
+  referenceCurrentA: 52,
+);
+
 void main() {
   late RecordingEditor editor;
 
@@ -82,6 +93,7 @@ void main() {
     double? sensorVolts = 50.4,
     bool hasVoltageSensor = true,
     double? defaultDividerRatio,
+    String? cellCountWarning,
   }) =>
       PowerSettingsScreen(
         editor: editor,
@@ -90,6 +102,7 @@ void main() {
         sensorVolts: sensorVolts,
         hasVoltageSensor: hasVoltageSensor,
         defaultDividerRatio: defaultDividerRatio,
+        cellCountWarning: cellCountWarning,
       );
 
   Finder save() => find.byKey(const Key('save-power'));
@@ -308,7 +321,7 @@ void main() {
             .onPressed,
         isNull,
       );
-      expect(find.textContaining('10 a 65'), findsOneWidget);
+      expect(find.textContaining('10 a 115'), findsOneWidget);
     });
   });
 
@@ -473,5 +486,61 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  });
+
+  group('cell count on protocol v2', () {
+    testWidgets('a v1 config has no cell field', (tester) async {
+      await tester.pumpWidget(wrap(screen()));
+      expect(find.byKey(const Key('series-cells')), findsNothing);
+    });
+
+    testWidgets('changing the count keeps the per-cell values',
+        (tester) async {
+      await tester.pumpWidget(wrap(screen(config: powerV2)));
+      await type(tester, 'series-cells', '24');
+      expect(find.text('3.15'), findsOneWidget);
+      expect(find.textContaining('(24 células)'), findsWidgets);
+      await tapSave(tester);
+
+      final saved = editor.saves.single;
+      expect(saved.seriesCells, 24);
+      expect(saved.minVoltageMv, 75600);
+      expect(saved.maxVoltageMv, 99600);
+      expect(saved.referenceCurrentA, 52);
+      expect(saved.protocolVersion, 2);
+    });
+
+    testWidgets('warns about the charger when the count changes',
+        (tester) async {
+      await tester.pumpWidget(wrap(screen(config: powerV2)));
+      expect(find.textContaining('Confira o carregador'), findsNothing);
+      await type(tester, 'series-cells', '13');
+      expect(find.textContaining('Confira o carregador'), findsOneWidget);
+    });
+
+    testWidgets('an out-of-range count disables saving', (tester) async {
+      await tester.pumpWidget(wrap(screen(config: powerV2)));
+      await type(tester, 'series-cells', '27');
+      expect(tester.widget<FilledButton>(save()).onPressed, isNull);
+      expect(find.text('Número de células: 10 a 26'), findsOneWidget);
+    });
+
+    testWidgets('shows the cell count warning', (tester) async {
+      await tester.pumpWidget(
+          wrap(screen(config: powerV2, cellCountWarning: 'confira')));
+      expect(find.text('confira'), findsOneWidget);
+    });
+
+    testWidgets('calibration after editing the count saves the new count',
+        (tester) async {
+      await tester.pumpWidget(wrap(screen(config: powerV2)));
+      await type(tester, 'series-cells', '24');
+      await type(tester, 'bms-reference', '51.20');
+      await tester.ensureVisible(find.byKey(const Key('calibrate')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('calibrate')));
+      await tester.pumpAndSettle();
+      expect(editor.saves.single.seriesCells, 24);
+    });
   });
 }

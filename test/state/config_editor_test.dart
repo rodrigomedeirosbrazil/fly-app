@@ -332,6 +332,34 @@ void main() {
     expect(session.sent[1].payload.first, ConfigGroup.power.id);
   });
 
+  test('a v2 editor re-reads the power group as 24 cells', () async {
+    final v2Editor = ConfigEditor(session, protocolVersion: 2);
+    final reply = ByteData(12)
+      ..setUint16(0, 20000, Endian.little)
+      ..setUint16(2, 7560, Endian.little)
+      ..setUint16(4, 9960, Endian.little)
+      ..setUint8(11, 24);
+    session.queueOk();
+    session.queueOk();
+    session.queueOk(reply.buffer.asUint8List());
+
+    const power = PowerConfig(
+      capacityMah: 20000,
+      minVoltageMv: 75600,
+      maxVoltageMv: 99600,
+      powerControlEnabled: true,
+      voltageDividerRatio: 37,
+      protocolVersion: 2,
+      seriesCells: 24,
+    );
+
+    final outcome = await v2Editor.savePower(power, pin: '1234');
+
+    expect((outcome as SaveOk).power!.seriesCells, 24);
+    expect(outcome.power!.maxVoltageMv, 99600);
+    expect(session.sent[1].payload.length, 13, reason: 'group byte + 12');
+  });
+
   group('the action opcodes', () {
     test('a scan start needs the PIN, like any other write', () async {
       expect(await editor.startBmsScan(), isA<SaveNeedsPin>());

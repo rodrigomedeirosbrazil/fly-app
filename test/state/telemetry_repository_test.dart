@@ -192,7 +192,7 @@ void main() {
   test('an undecodable first binary frame falls back to the sentence',
       () async {
     link.emit(LinkStatus.connected);
-    link.feedBinary(binarySample(ver: 2));
+    link.feedBinary(binarySample(ver: 3));
     await pumpEventQueue();
 
     expect(link.fallbackCalls, 1);
@@ -207,7 +207,7 @@ void main() {
     await pumpEventQueue();
     expect(repo.frame, isNotNull);
 
-    link.feedBinary(binarySample(ver: 2));
+    link.feedBinary(binarySample(ver: 3));
     await pumpEventQueue();
 
     expect(link.fallbackCalls, 0,
@@ -596,6 +596,45 @@ void main() {
     expect(link.canUpdateFirmware, isTrue);
     expect(repo.dfuTransport, isNotNull,
         reason: 'transport is available when characteristic exists');
+  });
+
+  group('an unsupported protocol version', () {
+    ControlInfo infoWith(int version) => ControlInfo(
+          protocolVersion: version,
+          controllerType: ControllerType.tmotor,
+          capabilities: 0,
+          appVersion: '2.4.1',
+        );
+
+    for (final entry in {1: false, 2: false, 3: true}.entries) {
+      test('version ${entry.key} unsupported: ${entry.value}', () {
+        final link = FakeLink()..fakeInfo = infoWith(entry.key);
+        final repo = TelemetryRepository(
+            link: link, mirror: BuzzerMirror(FakePlayer()));
+        addTearDown(repo.dispose);
+        expect(repo.protocolUnsupported, entry.value);
+      });
+    }
+
+    test('no INFO is not unsupported', () {
+      final link = FakeLink()..fakeInfo = null;
+      final repo = TelemetryRepository(
+          link: link, mirror: BuzzerMirror(FakePlayer()));
+      addTearDown(repo.dispose);
+      expect(repo.protocolUnsupported, isFalse);
+    });
+
+    test('a version 3 control frame falls back to the sentence', () async {
+      final link = FakeLink()..fakeInfo = infoWith(3);
+      final repo = TelemetryRepository(
+          link: link, mirror: BuzzerMirror(FakePlayer()));
+      addTearDown(repo.dispose);
+      link.emit(LinkStatus.connected);
+      link.feedBinary(binarySample(ver: 3));
+      await pumpEventQueue();
+      expect(link.fallbackCalls, 1);
+      expect(repo.protocolUnsupported, isTrue);
+    });
   });
 
   group('the firmware support line', () {
